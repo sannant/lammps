@@ -1,0 +1,73 @@
+Hydrogel Langevin Dynamics Example
+===================================
+
+This example simulates a hydrogel network on a diamond lattice using
+Langevin dynamics (NVT ensemble with stochastic thermostat).
+
+Physical Model
+--------------
+The hydrogel is modeled as a network of crosslinkers connected by
+polymer chains. The model includes:
+
+1. Flory-Huggins mixing free energy (pair_style hydrogel):
+   - Accounts for polymer-solvent interactions
+   - Creates density-dependent repulsion between crosslinkers
+   - Uses Lucy weight function for density estimation
+
+2. Langevin chain conformational free energy (bond_style langevin):
+   - Models the entropic elasticity of polymer chains
+   - Uses inverse Langevin function for finite extensibility
+   - Attractive potential that pulls bonded crosslinkers together
+
+Parameters
+----------
+- Kuhn length: b = 1.0 (sets length scale)
+- Chain length: N = 50 monomers
+- Monomer volume: v0 = 4*pi/3 (sphere of diameter b)
+- Flory-Huggins parameter: chi = 0.5 (theta solvent)
+- Temperature: T = 1.0 (kT = 1 in LJ units)
+- Coordination: 4 (diamond lattice)
+
+The crosslinkers are placed on a diamond lattice with spacing chosen
+such that the chains are at their equilibrium Gaussian extension:
+R0 = sqrt(N) * b ~ 7.07
+
+IMPORTANT: The "special_bonds lj 1.0 1.0 1.0" command is required to
+include bonded pairs in the neighbor list for the density calculation.
+Without this, LAMMPS excludes 1-2, 1-3, and 1-4 bonded pairs by default,
+leading to incorrect Flory-Huggins embedding energies. This command must
+be placed AFTER create_bonds, which requires special_bonds weights = 0.
+
+Running
+-------
+  lmp -in in.hydrogel_dynamics
+
+Or with the build directory:
+  ../../build_hydrogel/lmp -in in.hydrogel_dynamics
+
+Output
+------
+- initial.data: Initial configuration with bond topology
+- trajectory.lammpstrj: Atom positions over time
+- bonds.dump: Bond lengths and energies
+- final.data: Final configuration in LAMMPS data format
+- log.lammps: Thermodynamic output
+
+Visualization with OVITO
+------------------------
+To visualize the trajectory with bonds in OVITO:
+
+1. Open initial.data (or final.data) in OVITO
+   - This loads the bond topology from the LAMMPS data file
+   - You should see 64 crosslinkers connected by 128 bonds
+
+2. Add the "Load trajectory" modifier:
+   - In the pipeline, click "Add modification" -> "Load trajectory"
+   - Select trajectory.lammpstrj as the trajectory file
+   - This animates the atoms while preserving the bond topology
+
+3. Optional: Adjust bond display
+   - Select "Bonds" in the pipeline
+   - Adjust bond width and color as desired
+
+Alternative: Use VMD which natively supports LAMMPS trajectory+topology.

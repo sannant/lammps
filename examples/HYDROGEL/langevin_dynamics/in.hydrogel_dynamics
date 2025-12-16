@@ -1,0 +1,143 @@
+# LAMMPS input script for hydrogel dynamics simulation
+# Hexagonal diamond lattice of crosslinkers with Langevin thermostat
+#
+# This example creates a hydrogel network on a diamond lattice and
+# runs molecular dynamics with a Langevin thermostat.
+#
+# Physical parameters (in LJ units where kT = 1):
+#   - Kuhn length b = 1.0
+#   - Chain length N = 50 monomers
+#   - Monomer volume v0 = 4*pi/3 (sphere of diameter b)
+#   - Flory-Huggins parameter chi = 0.5 (moderate solvent quality)
+#   - Coordination number = 4 (diamond lattice)
+#
+# The crosslinker spacing is chosen as sqrt(N)*b ~ 7.07, which gives
+# chains at their equilibrium (Gaussian) extension.
+
+# ============== Initialization ==============
+
+units           lj
+atom_style      bond
+boundary        p p p
+
+# ============== Physical Parameters ==============
+
+# Chain parameters
+variable        kuhn equal 1.0              # Kuhn length
+variable        N equal 50                  # Monomers per chain
+variable        v0 equal 4.0*PI/3.0         # Monomer volume (sphere of diameter b)
+variable        chi equal 0.5               # Flory-Huggins parameter
+variable        coord equal 4               # Coordination (diamond = 4)
+
+# Derived parameters
+variable        R0 equal sqrt(${N})*${kuhn} # Equilibrium end-to-end distance
+variable        L0 equal (${N}-1)*${kuhn}   # Contour length
+
+# Lattice parameter for diamond structure
+# Diamond has 8 atoms per cubic unit cell, nearest neighbor distance = a*sqrt(3)/4
+# We want nearest neighbor distance = R0
+variable        a_diamond equal ${R0}*4.0/sqrt(3.0)
+
+# In LJ units, the lattice command takes reduced density rho* as argument
+# For diamond: rho* = 8 / a^3 where a is the desired lattice constant
+variable        rho_star equal 8.0/(${a_diamond}^3)
+
+# Cutoff for density calculation (should be > R0 to capture neighbors)
+variable        rc equal 3.0*${R0}
+
+# ============== Create Simulation Box ==============
+
+# Diamond lattice
+# In LJ units, first argument is reduced density rho* = 8/a^3
+lattice         diamond ${rho_star}
+
+# Create box with 2x2x2 unit cells (64 crosslinkers)
+region          box block 0 2 0 2 0 2
+create_box      1 box bond/types 1 extra/bond/per/atom 4
+create_atoms    1 box
+
+mass            1 1.0
+
+# ============== Define Interactions ==============
+
+# Flory-Huggins embedding potential (density-dependent repulsion)
+pair_style      hydrogel ${rc} lucy
+pair_coeff      * * ${N} ${v0} ${chi} ${coord}
+
+# Langevin chain bond potential
+bond_style      langevin
+bond_coeff      1 ${kuhn} ${N}
+
+# Create bonds between nearest neighbors in diamond structure
+# Bond distance should be approximately R0
+variable        bond_lo equal 0.9*${R0}
+variable        bond_hi equal 1.1*${R0}
+create_bonds    many all all 1 ${bond_lo} ${bond_hi}
+
+# Include bonded pairs in neighbor list for density calculation
+# This is required for correct Flory-Huggins embedding energy
+# NOTE: Must be set AFTER create_bonds (which requires weights = 0)
+special_bonds   lj 1.0 1.0 1.0
+
+# ============== Simulation Settings ==============
+
+# Neighbor list
+neighbor        2.0 bin
+neigh_modify    every 1 delay 0 check yes
+
+# Timestep (in LJ units)
+variable        dt equal 0.005
+timestep        ${dt}
+
+# ============== Initial Minimization ==============
+
+# Minimize energy to relax the structure
+minimize        0.0 1.0e-6 1000 10000
+
+# Reset velocities
+velocity        all create 1.0 12345 dist gaussian
+
+# ============== Langevin Dynamics ==============
+
+# Langevin thermostat at T = 1.0 (kT = 1 in LJ units)
+# Damping time ~ 100 timesteps
+variable        T equal 0.1
+variable        damp equal 100*${dt}
+fix             1 all langevin ${T} ${T} ${damp} 48279
+fix             2 all nve
+
+# ============== Output ==============
+
+# Thermodynamic output
+thermo_style    custom step temp pe ke etotal press vol density
+thermo          1000
+
+# Trajectory output
+dump            1 all custom 1000 trajectory.lammpstrj id type x y z vx vy vz
+
+# Bond information (for analysis)
+compute         bprop all property/local batom1 batom2 btype
+compute         bstate all bond/local dist engpot force
+dump            2 all local 10000 bonds.dump c_bprop[1] c_bprop[2] c_bprop[3] c_bstate[1] c_bstate[2] c_bstate[3]
+
+# Write initial data file with bond topology (for OVITO visualization)
+write_data      initial.data
+
+# ============== Run ==============
+
+# Equilibration run
+print "Starting equilibration..."
+run             10000
+
+# Production run
+print "Starting production run..."
+run             50000
+
+# ============== Final Output ==============
+
+print "Simulation complete."
+print "Equilibrium crosslinker spacing R0 = ${R0}"
+print "Contour length L0 = ${L0}"
+print "Cutoff radius rc = ${rc}"
+
+write_data      final.data

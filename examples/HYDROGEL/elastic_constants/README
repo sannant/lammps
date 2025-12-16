@@ -1,0 +1,95 @@
+Hydrogel Elastic Constants Calculation
+======================================
+
+This example calculates the elastic stiffness tensor C_ij for a hydrogel
+network on a diamond lattice at zero temperature (quasistatic).
+
+Method
+------
+The elastic constants are computed by applying small strains (deformations)
+to the simulation box and measuring the resulting changes in stress. This
+is the standard numerical differentiation approach:
+
+  C_ij = -dσ_i / dε_j
+
+where σ is the stress tensor and ε is the strain tensor (both in Voigt
+notation: 1=xx, 2=yy, 3=zz, 4=yz, 5=xz, 6=xy).
+
+For each strain component, both positive and negative deformations are
+applied and averaged to eliminate odd-order errors.
+
+After each deformation, the atomic positions are relaxed by energy
+minimization while keeping the box shape fixed. This gives the
+"relaxed" or "static" elastic constants at T=0.
+
+Files
+-----
+- in.elastic: Main input script
+- init.mod: Initialization (units, lattice, parameters)
+- potential.mod: Potential definitions (pair_style, bond_style)
+- displace.mod: Deformation and stress measurement (do not modify)
+
+Physical Parameters
+-------------------
+Default values (can be modified in init.mod):
+- Kuhn length: b = 1.0
+- Chain length: N = 50 monomers
+- Monomer volume: v0 = 4*pi/3
+- Flory-Huggins parameter: chi = 0.5
+- Coordination: 4 (diamond lattice)
+- Strain magnitude: up = 1e-6
+
+Running
+-------
+  lmp -in in.elastic
+
+Or with the build directory:
+  ../../build_hydrogel/lmp -in in.elastic
+
+Output
+------
+The script prints the full 6x6 elastic stiffness tensor and derived
+quantities:
+- C11, C12, C44: Independent elastic constants for cubic symmetry
+- Bulk modulus K = (C11 + 2*C12) / 3
+- Shear modulus G = C44
+- Poisson ratio nu = C12 / (C11 + C12)
+- Zener anisotropy ratio A = 2*C44 / (C11 - C12)
+
+For an isotropic material, A = 1. Deviations indicate elastic anisotropy.
+
+Expected Results
+----------------
+For the hydrogel model, the elastic response comes from two contributions:
+
+1. Chain conformational entropy (bond_style langevin):
+   - Gives rubber-like elasticity
+   - Shear modulus G ~ n*kT where n is crosslink density
+
+2. Flory-Huggins mixing (pair_style hydrogel):
+   - Contributes to bulk modulus
+   - Depends on polymer volume fraction and chi parameter
+
+For a diamond lattice at equilibrium extension (R0 = sqrt(N)*b), the
+elastic constants should reflect the rubber elasticity of the network.
+
+Notes
+-----
+- IMPORTANT: The "special_bonds lj 1.0 1.0 1.0" command is required to
+  include bonded pairs in the neighbor list for the density calculation.
+  Without this, LAMMPS excludes 1-2, 1-3, and 1-4 bonded pairs by default,
+  leading to incorrect Flory-Huggins embedding energies. This command must
+  be placed AFTER create_bonds, which requires special_bonds weights = 0.
+
+- The strain magnitude (variable "up") should be small enough that the
+  response is linear. Try several values to verify convergence.
+
+- The minimization tolerance (ftol) should be tight enough to fully
+  relax the structure. Check that forces are small in the log file.
+
+- For better statistics, increase the system size in init.mod.
+
+Reference
+---------
+Based on the LAMMPS ELASTIC example by Aidan Thompson (Sandia).
+See examples/ELASTIC in the LAMMPS distribution.
