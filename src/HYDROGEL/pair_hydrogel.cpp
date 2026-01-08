@@ -63,7 +63,7 @@ PairHydrogel::PairHydrogel(LAMMPS *lmp) : Pair(lmp)
   coordination = nullptr;
   w0 = nullptr;
 
-  // Default weight function: Lucy
+  // Default weight function: Lucy 3D
   weight_function_type = 0;
 
   // Set comm size needed by this Pair (like EAM)
@@ -251,7 +251,7 @@ void PairHydrogel::compute(int eflag, int vflag)
         = 0                                                 for r >= rc
 ------------------------------------------------------------------------- */
 
-double PairHydrogel::weight_function(double r, double rc) const
+double PairHydrogel::weight_function_lucy3d(double r, double rc) const
 {
   if (r >= rc) return 0.0;
 
@@ -269,7 +269,7 @@ double PairHydrogel::weight_function(double r, double rc) const
    dW/dr = (105 / 16 pi rc^3) * d/dr[(1 + 3r/rc)(1 - r/rc)^3]
 ------------------------------------------------------------------------- */
 
-double PairHydrogel::weight_function_derivative(double r, double rc) const
+double PairHydrogel::weight_function_lucy3d_derivative(double r, double rc) const
 {
   if (r >= rc) return 0.0;
 
@@ -282,6 +282,43 @@ double PairHydrogel::weight_function_derivative(double r, double rc) const
   //                       = (3/rc) * (1-x)^2 * [-4x]
   //                       = -12x/rc * (1-x)^2
   double prefactor = 105.0 / (16.0 * MY_PI * rc * rc * rc);
+  return prefactor * (-12.0 * x / rc) * omx2;
+}
+
+/* ----------------------------------------------------------------------
+   Lucy weight function normalized to integrate to 1 over 2D space
+   W(r) = (5 / pi rc^2) * (1 + 3r/rc) * (1 - r/rc)^3  for r < rc
+        = 0                                           for r >= rc
+------------------------------------------------------------------------- */
+
+double PairHydrogel::weight_function_lucy2d(double r, double rc) const
+{
+  if (r >= rc) return 0.0;
+
+  double x = r / rc;
+  double omx = 1.0 - x;
+  double omx3 = omx * omx * omx;
+
+  // Lucy function: 5/(pi*rc^2) * (1 + 3x) * (1-x)^3
+  double prefactor = 5.0 / (MY_PI * rc * rc);
+  return prefactor * (1.0 + 3.0 * x) * omx3;
+}
+
+/* ----------------------------------------------------------------------
+   Derivative of Lucy weight function (2D) with respect to r
+   dW/dr = (5 / pi rc^2) * d/dr[(1 + 3r/rc)(1 - r/rc)^3]
+------------------------------------------------------------------------- */
+
+double PairHydrogel::weight_function_lucy2d_derivative(double r, double rc) const
+{
+  if (r >= rc) return 0.0;
+
+  double x = r / rc;
+  double omx = 1.0 - x;
+  double omx2 = omx * omx;
+
+  // d/dr[(1 + 3x)(1-x)^3] = -12x/rc * (1-x)^2
+  double prefactor = 5.0 / (MY_PI * rc * rc);
   return prefactor * (-12.0 * x / rc) * omx2;
 }
 
@@ -351,7 +388,7 @@ double PairHydrogel::embedding_derivative(double rho_val, double w0_val, double 
 
 /* ----------------------------------------------------------------------
    global settings
-   pair_style hydrogel cutoff [lucy]
+   pair_style hydrogel cutoff [lucy3d|lucy2d]
 ------------------------------------------------------------------------- */
 
 void PairHydrogel::settings(int narg, char **arg)
@@ -361,10 +398,12 @@ void PairHydrogel::settings(int narg, char **arg)
   cut_global = utils::numeric(FLERR, arg[0], false, lmp);
 
   // Optional weight function type
-  weight_function_type = 0;    // Default: Lucy
+  weight_function_type = 0;    // Default: Lucy 3D
   if (narg > 1) {
-    if (strcmp(arg[1], "lucy") == 0) {
+    if (strcmp(arg[1], "lucy3d") == 0 || strcmp(arg[1], "lucy") == 0) {
       weight_function_type = 0;
+    } else if (strcmp(arg[1], "lucy2d") == 0) {
+      weight_function_type = 1;
     } else {
       error->all(FLERR, "Unknown weight function type for pair_style hydrogel");
     }

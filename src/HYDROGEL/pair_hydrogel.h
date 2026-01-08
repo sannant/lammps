@@ -68,8 +68,15 @@ class PairHydrogel : public Pair {
   virtual void allocate();
 
   // Weight function and its derivative
-  double weight_function(double r, double rc) const;
-  double weight_function_derivative(double r, double rc) const;
+  double weight_function_lucy3d(double r, double rc) const;
+  double weight_function_lucy3d_derivative(double r, double rc) const;
+
+  double weight_function_lucy2d(double r, double rc) const;
+  double weight_function_lucy2d_derivative(double r, double rc) const;
+
+  // Dispatch methods that select weight function based on type
+  inline double weight_function(double r, double rc) const;
+  inline double weight_function_derivative(double r, double rc) const;
 
   // Embedding energy (Flory-Huggins mixing) and its derivative
   double embedding_energy(double rho_val, double w0_val, double v0, double N,
@@ -77,7 +84,33 @@ class PairHydrogel : public Pair {
   double embedding_derivative(double rho_val, double w0_val, double v0, double N,
                               double chi, double coord) const;
 };
+/* ----------------------------------------------------------------------
+   Inline dispatch methods for weight function selection
+------------------------------------------------------------------------- */
 
+inline double PairHydrogel::weight_function(double r, double rc) const
+{
+  switch (weight_function_type) {
+    case 0:
+      return weight_function_lucy3d(r, rc);
+    case 1:
+      return weight_function_lucy2d(r, rc);
+    default:
+      return 0.0;
+  }
+}
+
+inline double PairHydrogel::weight_function_derivative(double r, double rc) const
+{
+  switch (weight_function_type) {
+    case 0:
+      return weight_function_lucy3d_derivative(r, rc);
+    case 1:
+      return weight_function_lucy2d_derivative(r, rc);
+    default:
+      return 0.0;
+  }
+}
 }    // namespace LAMMPS_NS
 
 #endif
