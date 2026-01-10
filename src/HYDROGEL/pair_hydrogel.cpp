@@ -379,11 +379,33 @@ double PairHydrogel::embedding_energy(double rho_val, double w0_val, double v0, 
 double PairHydrogel::embedding_derivative(double rho_val, double w0_val, double v0, double N,
                                           double chi, double coord) const
 {
-  // Use numerical differentiation for robustness
-  double eps = 1.0e-6;
-  double fp = embedding_energy(rho_val + eps, w0_val, v0, N, chi, coord);
-  double fm = embedding_energy(rho_val - eps, w0_val, v0, N, chi, coord);
-  return (fp - fm) / (2.0 * eps);
+  // Total crosslink density including self
+  double n = w0_val + rho_val;
+  if (n <= 0.0) return 0.0;
+
+  // Number of chains per unit volume
+  double nu = n * coord / 2.0;
+
+  // Volume of a chain
+  double vchain = v0 * N;
+
+  // Polymer volume fraction
+  double phi = nu * vchain;
+
+  // Clamp phi to avoid log of zero or negative
+  if (phi <= 0.0) phi = 1.0e-10;
+  if (phi >= 1.0) phi = 1.0 - 1.0e-10;
+
+  // Volume per crosslinker
+  double vi = 1.0 / n;
+
+  // Flory-Huggins free energy per volume (in units of kT):
+  double a_mix = ((1.0 / vchain) * (log(phi) + 1 )
+               - (1.0 / v0) *( log(1.0 - phi) + 1)
+               + (chi / v0) * (1.0 - 2.0 * phi)) * coord / 2 * vchain;
+
+  // Free energy per crosslinker
+  return a_mix * vi;
 }
 
 /* ----------------------------------------------------------------------
